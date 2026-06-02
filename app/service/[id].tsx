@@ -4,10 +4,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors, Layout } from '@/constants/Theme';
 import { Typography } from '@/components/ui/Typography';
 import { Button } from '@/components/ui/Button';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ServiceDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   // Kiloan state
   const [weight, setWeight] = useState(1);
@@ -258,10 +260,19 @@ export default function ServiceDetailScreen() {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Layout.spacing.lg) }]}>
         <Button 
           title="Lanjut ke Pemesanan" 
-          onPress={() => router.push('/checkout')}
+          onPress={() => {
+            router.push({
+              pathname: '/checkout',
+              params: {
+                serviceId: id,
+                serviceName: getServiceName(),
+                price: getPrice(),
+              }
+            });
+          }}
           disabled={getPrice() === 0}
         />
       </View>

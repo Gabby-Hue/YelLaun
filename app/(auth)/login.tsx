@@ -1,18 +1,36 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TextInput, Image } from 'react-native';
+import { View, StyleSheet, TextInput, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors, Layout } from '@/constants/Theme';
 import { Typography } from '@/components/ui/Typography';
 import { Button } from '@/components/ui/Button';
+import { supabase } from '@/lib/supabase';
 
 export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
-    // Navigate to tabs after "login"
-    router.replace('/(tabs)');
+  const handleLogin = async () => {
+    if (!email || !password) {
+      Alert.alert('Error', 'Silakan isi email dan kata sandi');
+      return;
+    }
+    
+    setLoading(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      Alert.alert('Login Gagal', error.message);
+      setLoading(false);
+    } else {
+      setLoading(false);
+      router.replace('/(tabs)');
+    }
   };
 
   return (
@@ -29,12 +47,14 @@ export default function LoginScreen() {
 
       <View style={styles.form}>
         <View style={styles.inputGroup}>
-          <Typography variant="label" style={styles.label}>Email / No. HP</Typography>
+          <Typography variant="label" style={styles.label}>Email</Typography>
           <TextInput
             style={styles.input}
-            placeholder="Masukkan email atau No. HP"
+            placeholder="Masukkan email"
             value={email}
             onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
           />
         </View>
 
@@ -50,15 +70,17 @@ export default function LoginScreen() {
         </View>
 
         <Button 
-          title="Masuk" 
+          title={loading ? "Memproses..." : "Masuk"} 
           onPress={handleLogin}
           style={styles.loginButton}
+          disabled={loading}
         />
 
         <Button 
           title="Belum punya akun? Daftar" 
           variant="ghost" 
-          onPress={() => {}}
+          onPress={() => router.push('/(auth)/register')}
+          disabled={loading}
         />
       </View>
     </View>

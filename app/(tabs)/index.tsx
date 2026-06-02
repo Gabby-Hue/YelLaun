@@ -1,9 +1,11 @@
-import React from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Image, Dimensions, Platform, SafeAreaView, StatusBar } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Image, Dimensions, Platform, StatusBar, Modal, TextInput, Alert } from 'react-native';
 import { Colors, Layout } from '@/constants/Theme';
 import { Typography } from '@/components/ui/Typography';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
+import { useAuthStore } from '@/store/authStore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
 
@@ -22,19 +24,114 @@ const PROMOS = [
   { id: '1', title: 'Diskon 50%', subtitle: 'Cuci Bed Cover', image: 'https://images.unsplash.com/photo-1545173168-9f1947eebb7f?q=80&w=600&auto=format&fit=crop' },
   { id: '2', title: 'Gratis Jemput', subtitle: 'Pengguna Baru', image: 'https://images.unsplash.com/photo-1582735689369-4fe89db7114c?q=80&w=600&auto=format&fit=crop' },
   { id: '3', title: 'Paket Hemat', subtitle: 'Setrika 10kg', image: 'https://images.unsplash.com/photo-1626444343755-933758a0e8d7?q=80&w=600&auto=format&fit=crop' },
+  { id: '4', title: 'Poin Ganda', subtitle: 'Khusus Akhir Pekan', image: 'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?q=80&w=600&auto=format&fit=crop' },
+  { id: '5', title: 'Diskon Sepatu', subtitle: 'Cuci Bersih Wangi 20%', image: 'https://images.unsplash.com/photo-1489274495757-95c7c837b101?q=80&w=600&auto=format&fit=crop' },
 ];
 
 export default function HomeScreen() {
+  const { profile, yelaunPay, points, coupons, topUpYelaunPay, exchangePointsForCoupon } = useAuthStore();
+  const insets = useSafeAreaInsets();
+
+  const [showTopUpModal, setShowTopUpModal] = useState(false);
+  const [topUpAmount, setTopUpAmount] = useState<number | null>(null);
+  const [customAmount, setCustomAmount] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [showPointsModal, setShowPointsModal] = useState(false);
+
+  const promoRef = useRef<ScrollView>(null);
+  const scrollPositionRef = useRef(0);
+
+  useEffect(() => {
+    if (PROMOS.length <= 1) return;
+    const interval = setInterval(() => {
+      const slideSize = width * 0.8 + 16;
+      const maxOffset = (PROMOS.length - 1) * slideSize;
+      let nextOffset = scrollPositionRef.current + slideSize;
+      if (nextOffset > maxOffset) {
+        nextOffset = 0;
+      }
+      scrollPositionRef.current = nextOffset;
+      promoRef.current?.scrollTo({ x: nextOffset, animated: true });
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const handlePromoScroll = (event: any) => {
+    scrollPositionRef.current = event.nativeEvent.contentOffset.x;
+  };
+
+  const handleExchangePoints = async (pointsRequired: number, discountPercent: number) => {
+    if (points < pointsRequired) {
+      Alert.alert('Poin Tidak Cukup', 'Kumpulkan poin lebih banyak dengan melakukan transaksi.');
+      return;
+    }
+
+    Alert.alert(
+      'Tukar Poin',
+      `Apakah Anda yakin ingin menukarkan ${pointsRequired.toLocaleString('id-ID')} Poin dengan Voucher Diskon ${discountPercent}%?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Tukar',
+          onPress: async () => {
+            try {
+              await exchangePointsForCoupon(pointsRequired, discountPercent);
+              Alert.alert('Sukses', `Berhasil menukarkan Voucher Diskon ${discountPercent}%! Voucher telah ditambahkan ke akun Anda.`);
+            } catch (err: any) {
+              Alert.alert('Gagal', err.message || 'Terjadi kesalahan saat menukarkan poin.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const presets = [15000, 30000, 50000, 100000];
+
+  const handleTopUp = async () => {
+    const finalAmount = topUpAmount !== null ? topUpAmount : parseInt(customAmount);
+    if (!finalAmount || isNaN(finalAmount) || finalAmount <= 0) {
+      Alert.alert('Nominal Tidak Valid', 'Silakan pilih nominal atau masukkan nominal yang valid.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await topUpYelaunPay(finalAmount);
+      Alert.alert('Sukses', `Top up YeLaun Pay sebesar Rp ${finalAmount.toLocaleString('id-ID')} berhasil!`);
+      setShowTopUpModal(false);
+      setTopUpAmount(null);
+      setCustomAmount('');
+    } catch (e) {
+      Alert.alert('Gagal', 'Terjadi kesalahan saat melakukan top up.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const selectPreset = (amount: number) => {
+    setTopUpAmount(amount);
+    setCustomAmount('');
+  };
+
+  const handleCustomAmountChange = (text: string) => {
+    const cleanText = text.replace(/[^0-9]/g, '');
+    setCustomAmount(cleanText);
+    setTopUpAmount(null);
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.primary[400]} />
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header Section */}
-        <View style={styles.headerBackground}>
+        <View style={[styles.headerBackground, { paddingTop: Math.max(insets.top, 20) }]}>
           <View style={styles.headerTop}>
             <View>
               <Typography variant="body" color={Colors.primary[900]} style={styles.greeting}>Selamat Datang,</Typography>
-              <Typography variant="headingMedium" color={Colors.primary[900]}>Budi Santoso</Typography>
+              <Typography variant="headingMedium" color={Colors.primary[900]}>{profile?.full_name || 'Pengguna'}</Typography>
             </View>
             <View style={styles.headerIcons}>
               <TouchableOpacity style={styles.iconButton}>
@@ -48,21 +145,48 @@ export default function HomeScreen() {
         {/* Balance/Points Card */}
         <View style={styles.walletCardWrapper}>
           <View style={styles.walletCard}>
-            <View style={styles.walletItem}>
+            <TouchableOpacity 
+              style={styles.walletItem} 
+              activeOpacity={0.7}
+              onPress={() => setShowTopUpModal(true)}
+            >
               <Feather name="credit-card" size={24} color={Colors.primary[600]} />
               <View style={styles.walletText}>
                 <Typography variant="label" color={Colors.neutral.text}>YeLaun Pay</Typography>
-                <Typography variant="button" color={Colors.neutral.text}>Rp 150.000</Typography>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Typography 
+                    variant="button" 
+                    color={Colors.neutral.text}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={true}
+                    style={{ flexShrink: 1, fontSize: 13 }}
+                  >
+                    Rp {yelaunPay.toLocaleString('id-ID')}
+                  </Typography>
+                  <Feather name="plus-circle" size={14} color={Colors.primary[600]} style={{ marginLeft: 4 }} />
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
             <View style={styles.divider} />
-            <View style={styles.walletItem}>
+            <TouchableOpacity 
+              style={styles.walletItem} 
+              activeOpacity={0.7}
+              onPress={() => setShowPointsModal(true)}
+            >
               <MaterialCommunityIcons name="star-circle" size={26} color="#f59e0b" />
               <View style={styles.walletText}>
                 <Typography variant="label" color={Colors.neutral.text}>Poin</Typography>
-                <Typography variant="button" color={Colors.neutral.text}>2.450</Typography>
+                <Typography 
+                  variant="button" 
+                  color={Colors.neutral.text}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={true}
+                  style={{ flexShrink: 1, fontSize: 13 }}
+                >
+                  {points.toLocaleString('id-ID')}
+                </Typography>
               </View>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -92,11 +216,14 @@ export default function HomeScreen() {
           </View>
           
           <ScrollView 
+            ref={promoRef}
             horizontal 
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.promoScrollContent}
             snapToInterval={width * 0.8 + 16}
             decelerationRate="fast"
+            onScroll={handlePromoScroll}
+            scrollEventThrottle={16}
           >
             {PROMOS.map((promo) => (
               <TouchableOpacity key={promo.id} style={styles.promoCard} activeOpacity={0.9}>
@@ -133,7 +260,181 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </SafeAreaView>
+
+      {/* Top Up Modal Gimmick */}
+      <Modal
+        visible={showTopUpModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowTopUpModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setShowTopUpModal(false)}
+        >
+          <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+            <View style={styles.modalHeader}>
+              <Typography variant="headingMedium">Top Up YeLaun Pay</Typography>
+              <TouchableOpacity onPress={() => setShowTopUpModal(false)}>
+                <Feather name="x" size={24} color={Colors.neutral.text} />
+              </TouchableOpacity>
+            </View>
+
+            <Typography variant="body" color={Colors.neutral.text} style={{ marginBottom: Layout.spacing.md }}>
+              Pilih nominal isi ulang cepat:
+            </Typography>
+
+            <View style={styles.presetsGrid}>
+              {presets.map((amount) => {
+                const isActive = topUpAmount === amount;
+                return (
+                  <TouchableOpacity
+                    key={amount}
+                    style={[
+                      styles.presetChip,
+                      isActive && styles.presetChipActive
+                    ]}
+                    onPress={() => selectPreset(amount)}
+                  >
+                    <Typography 
+                      variant="button" 
+                      color={isActive ? Colors.primary[900] : Colors.neutral.text}
+                      style={{ fontSize: 13 }}
+                    >
+                      Rp {amount.toLocaleString('id-ID')}
+                    </Typography>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Typography variant="body" color={Colors.neutral.text} style={{ marginTop: Layout.spacing.sm, marginBottom: Layout.spacing.sm }}>
+              Atau masukkan nominal kustom:
+            </Typography>
+
+            <View style={styles.customInputContainer}>
+              <Typography variant="headingMedium" color={Colors.neutral.text} style={{ marginRight: 8, fontSize: 16 }}>Rp</Typography>
+              <TextInput
+                style={styles.customInput}
+                placeholder="Contoh: 2500"
+                keyboardType="numeric"
+                value={customAmount}
+                onChangeText={handleCustomAmountChange}
+              />
+            </View>
+
+            <TouchableOpacity 
+              style={[
+                styles.submitButton,
+                isSubmitting && styles.submitButtonDisabled
+              ]}
+              disabled={isSubmitting}
+              onPress={handleTopUp}
+            >
+              <Typography variant="button" color={Colors.primary[900]}>
+                {isSubmitting ? 'Memproses...' : 'Top Up Sekarang'}
+              </Typography>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Point Exchange Modal */}
+      <Modal
+        visible={showPointsModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowPointsModal(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setShowPointsModal(false)}
+        >
+          <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+            <View style={styles.modalHeader}>
+              <Typography variant="headingMedium">Tukar Poin YeLaun</Typography>
+              <TouchableOpacity onPress={() => setShowPointsModal(false)}>
+                <Feather name="x" size={24} color={Colors.neutral.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.pointsBalanceContainer}>
+              <MaterialCommunityIcons name="star-circle" size={32} color="#f59e0b" />
+              <View style={{ marginLeft: 12 }}>
+                <Typography variant="label" color={Colors.neutral.text}>Total Poin Anda</Typography>
+                <Typography variant="headingMedium" color={Colors.neutral.text} style={{ fontSize: 22 }}>
+                  {points.toLocaleString('id-ID')} Poin
+                </Typography>
+              </View>
+            </View>
+
+            <Typography variant="body" color={Colors.neutral.text} style={{ marginBottom: Layout.spacing.md }}>
+              Pilih voucher yang ingin ditukarkan:
+            </Typography>
+
+            {/* Voucher Option 1 */}
+            <TouchableOpacity 
+              style={[
+                styles.voucherExchangeCard,
+                points < 1000 && styles.voucherExchangeCardDisabled
+              ]}
+              onPress={() => handleExchangePoints(1000, 10)}
+            >
+              <View style={styles.voucherInfoLeft}>
+                <View style={styles.voucherIconBg}>
+                  <MaterialCommunityIcons name="ticket-percent" size={24} color={Colors.primary[600]} />
+                </View>
+                <View style={{ marginLeft: 12 }}>
+                  <Typography variant="button">Voucher Diskon 10%</Typography>
+                  <Typography variant="label" color={Colors.neutral.text}>Min. transaksi tanpa batas</Typography>
+                </View>
+              </View>
+              <View style={styles.voucherPriceTag}>
+                <Typography variant="button" color={Colors.primary[900]} style={{ fontSize: 11 }}>1.000 Poin</Typography>
+              </View>
+            </TouchableOpacity>
+
+            {/* Voucher Option 2 */}
+            <TouchableOpacity 
+              style={[
+                styles.voucherExchangeCard,
+                points < 2500 && styles.voucherExchangeCardDisabled
+              ]}
+              onPress={() => handleExchangePoints(2500, 30)}
+            >
+              <View style={styles.voucherInfoLeft}>
+                <View style={styles.voucherIconBg}>
+                  <MaterialCommunityIcons name="ticket-percent" size={24} color={Colors.primary[600]} />
+                </View>
+                <View style={{ marginLeft: 12 }}>
+                  <Typography variant="button">Voucher Diskon 30%</Typography>
+                  <Typography variant="label" color={Colors.neutral.text}>Min. transaksi tanpa batas</Typography>
+                </View>
+              </View>
+              <View style={styles.voucherPriceTag}>
+                <Typography variant="button" color={Colors.primary[900]} style={{ fontSize: 11 }}>2.500 Poin</Typography>
+              </View>
+            </TouchableOpacity>
+
+            {/* Owned Coupons Info */}
+            <View style={styles.ownedCouponsContainer}>
+              <Typography variant="label" color={Colors.neutral.text}>
+                Kupon Saya: <Typography variant="button" color={Colors.primary[600]}>{coupons.length} Kupon Aktif</Typography>
+              </Typography>
+            </View>
+
+            <TouchableOpacity 
+              style={styles.closeModalButton}
+              onPress={() => setShowPointsModal(false)}
+            >
+              <Typography variant="button" color={Colors.neutral.text}>Kembali</Typography>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
   );
 }
 
@@ -148,7 +449,6 @@ const styles = StyleSheet.create({
   },
   headerBackground: {
     backgroundColor: Colors.primary[400],
-    paddingTop: Platform.OS === 'android' ? 20 : 0,
     paddingHorizontal: Layout.spacing.lg,
     paddingBottom: 50,
     borderBottomLeftRadius: Layout.borderRadius.xl,
@@ -160,16 +460,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   greeting: {
-    opacity: 0.8,
+    fontSize: 14,
+    opacity: 0.9,
   },
   headerIcons: {
     flexDirection: 'row',
+    alignItems: 'center',
   },
   iconButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -180,13 +482,13 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#ef4444',
-    borderWidth: 1,
+    backgroundColor: Colors.status.error,
+    borderWidth: 1.5,
     borderColor: Colors.primary[400],
   },
   walletCardWrapper: {
     paddingHorizontal: Layout.spacing.lg,
-    marginTop: -30, // Pulls the card up to overlap the header
+    marginTop: -30,
     marginBottom: Layout.spacing.md,
     zIndex: 10,
   },
@@ -209,6 +511,7 @@ const styles = StyleSheet.create({
   },
   walletText: {
     marginLeft: 12,
+    flex: 1,
   },
   divider: {
     width: 1,
@@ -327,5 +630,130 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.neutral.white,
+    borderTopLeftRadius: Layout.borderRadius.xl,
+    borderTopRightRadius: Layout.borderRadius.xl,
+    padding: Layout.spacing.lg,
+    paddingBottom: Platform.OS === 'ios' ? 40 : Layout.spacing.xl,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Layout.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.neutral.border,
+    paddingBottom: Layout.spacing.sm,
+  },
+  presetsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'space-between',
+    marginBottom: Layout.spacing.sm,
+  },
+  presetChip: {
+    width: '48%',
+    paddingVertical: Layout.spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+    borderRadius: Layout.borderRadius.md,
+    alignItems: 'center',
+    backgroundColor: Colors.neutral.background,
+  },
+  presetChipActive: {
+    borderColor: Colors.primary[400],
+    backgroundColor: Colors.primary[100],
+  },
+  customInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+    borderRadius: Layout.borderRadius.md,
+    paddingHorizontal: Layout.spacing.md,
+    height: 50,
+    backgroundColor: Colors.neutral.background,
+    marginBottom: Layout.spacing.lg,
+  },
+  customInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 16,
+    fontFamily: 'DMSans_500Medium',
+  },
+  submitButton: {
+    backgroundColor: Colors.primary[400],
+    height: 50,
+    borderRadius: Layout.borderRadius.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  submitButtonDisabled: {
+    opacity: 0.6,
+  },
+  pointsBalanceContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.neutral.background,
+    padding: Layout.spacing.md,
+    borderRadius: Layout.borderRadius.md,
+    marginBottom: Layout.spacing.lg,
+  },
+  voucherExchangeCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.neutral.border,
+    borderRadius: Layout.borderRadius.md,
+    padding: Layout.spacing.md,
+    marginBottom: Layout.spacing.md,
+    backgroundColor: Colors.neutral.white,
+  },
+  voucherExchangeCardDisabled: {
+    opacity: 0.5,
+    backgroundColor: Colors.neutral.background,
+  },
+  voucherInfoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  voucherIconBg: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.primary[100],
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  voucherPriceTag: {
+    backgroundColor: Colors.primary[400],
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  ownedCouponsContainer: {
+    marginTop: Layout.spacing.md,
+    paddingVertical: Layout.spacing.sm,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: Colors.neutral.border,
+  },
+  closeModalButton: {
+    backgroundColor: Colors.neutral.background,
+    height: 50,
+    borderRadius: Layout.borderRadius.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: Layout.spacing.md,
   },
 });

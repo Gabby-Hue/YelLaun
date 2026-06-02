@@ -1,9 +1,26 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { Colors, Typography } from '@/constants/Theme';
 import { Platform } from 'react-native';
+import { useAuthStore } from '@/store/authStore';
+import { useEffect } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
+  const { user, loading } = useAuthStore();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace('/(auth)/login');
+    }
+  }, [user, loading]);
+
+  if (loading || !user) {
+    return null;
+  }
+
   return (
     <Tabs
       screenOptions={{
@@ -13,8 +30,8 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: Colors.neutral.white,
           borderTopColor: Colors.neutral.border,
-          height: Platform.OS === 'ios' ? 80 : 65,
-          paddingBottom: Platform.OS === 'ios' ? 20 : 10,
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 10,
           paddingTop: 8,
           elevation: 10,
           shadowColor: '#000',
